@@ -61,9 +61,7 @@ type MindMapState = {
   selectMap: (mapId: string) => Promise<void>;
   removeActiveMap: () => Promise<void>;
   restoreMap: (mapId: string) => Promise<void>;
-  markSaved: (revision: number) => void;
-  markSaving: (revision: number) => void;
-  markSaveError: () => void;
+  saveActiveMap: (mapId: string) => Promise<void>;
   setTitle: (title: string) => void;
   setViewport: (viewport: Viewport) => void;
   onNodesChange: (changes: NodeChange<MindNode>[]) => void;
@@ -383,6 +381,33 @@ function readRecordState(map: MindMapRecord) {
   };
 }
 
+let mapOperations = Promise.resolve();
+
+function runMapOperation(operation: () => Promise<void>) {
+  mapOperations = mapOperations.then(operation).catch((error: unknown) => {
+    useMindMapStore.setState({ saveState: "error" });
+    console.error("Mind map operation failed", error);
+  });
+  return mapOperations;
+}
+
+async function flushActiveMap() {
+  for (;;) {
+    const state = useMindMapStore.getState();
+    if (state.dirtyRevision === state.savedRevision) return;
+
+    const record = state.toRecord();
+    if (!record) return;
+
+    useMindMapStore.setState({ saveState: "saving" });
+    await putMap(record);
+    useMindMapStore.setState((current) => ({
+      savedRevision: state.dirtyRevision,
+      saveState: current.dirtyRevision === state.dirtyRevision ? "saved" : "idle",
+    }));
+  }
+}
+
 export const useMindMapStore = create<MindMapState>()((set, get) => ({
   maps: [],
   trashMaps: [],
@@ -457,23 +482,26 @@ export const useMindMapStore = create<MindMapState>()((set, get) => ({
     set({ maps, trashMaps });
   },
 
-  createMap: async () => {
+  createMap: () => runMapOperation(async () => {
+    await flushActiveMap();
     const map = createEmptyMap(`Mind map ${get().maps.length + 1}`);
     await putMap(map);
-    set((state) => ({
-      maps: [summarize(map), ...state.maps],
-      trashMaps: state.trashMaps,
+    set((state) => ({ maps: [summarize(map), ...state.maps] }));
+    await flushActiveMap();
+    set({
       ...readRecordState(map),
       saveState: "saved",
       dirtyRevision: 0,
       savedRevision: 0,
       history: [],
-    }));
-  },
+    });
+  }),
 
-  selectMap: async (mapId) => {
+  selectMap: (mapId) => runMapOperation(async () => {
+    if (mapId === get().activeMapId) return;
     const map = await getMap(mapId);
-    if (!map) return;
+    if (!map || map.deletedAt) return;
+    await flushActiveMap();
 
     set({
       ...readRecordState(map),
@@ -482,55 +510,59 @@ export const useMindMapStore = create<MindMapState>()((set, get) => ({
       savedRevision: 0,
       history: [],
     });
-  },
+  }),
 
-  removeActiveMap: async () => {
-    const state = get();
-    const { activeMapId, maps } = state;
-    if (!activeMapId) return;
+  removeActiveMap: () => {
+    const requestedMapId = get().activeMapId;
+    return runMapOperation(async () => {
+      const state = get();
+      const { activeMapId, maps } = state;
+      if (!activeMapId || activeMapId !== requestedMapId) return;
 
-    const record = state.toRecord();
-    if (!record) return;
+      const record = state.toRecord();
+      if (!record) return;
 
-    const deletedRecord = {
-      ...record,
-      deletedAt: nowIso(),
-      history: state.history,
-    };
-    await putMap(deletedRecord);
-    const remaining = maps.filter((map) => map.id !== activeMapId);
-    const trashMaps = await listDeletedMapSummaries();
+      const deletedRecord = {
+        ...record,
+        deletedAt: nowIso(),
+        history: state.history,
+      };
+      await putMap(deletedRecord);
+      const remaining = maps.filter((map) => map.id !== activeMapId);
+      const trashMaps = await listDeletedMapSummaries();
 
-    if (remaining.length === 0) {
-      const replacement = createEmptyMap("First mind map");
-      await putMap(replacement);
+      if (remaining.length === 0) {
+        const replacement = createEmptyMap("First mind map");
+        await putMap(replacement);
+        set({
+          maps: [summarize(replacement)],
+          trashMaps,
+          ...readRecordState(replacement),
+          saveState: "saved",
+          dirtyRevision: 0,
+          savedRevision: 0,
+          history: [],
+        });
+        return;
+      }
+
+      const nextMap = await getMap(remaining[0].id);
       set({
-        maps: [summarize(replacement)],
+        maps: remaining,
         trashMaps,
-        ...readRecordState(replacement),
+        ...(nextMap ? readRecordState(nextMap) : {}),
         saveState: "saved",
         dirtyRevision: 0,
         savedRevision: 0,
         history: [],
       });
-      return;
-    }
-
-    const nextMap = await getMap(remaining[0].id);
-    set({
-      maps: remaining,
-      trashMaps,
-      ...(nextMap ? readRecordState(nextMap) : {}),
-      saveState: "saved",
-      dirtyRevision: 0,
-      savedRevision: 0,
-      history: [],
     });
   },
 
-  restoreMap: async (mapId) => {
+  restoreMap: (mapId) => runMapOperation(async () => {
     const map = await getMap(mapId);
-    if (!map) return;
+    if (!map || !map.deletedAt) return;
+    await flushActiveMap();
 
     const restoredMap = {
       ...map,
@@ -545,25 +577,20 @@ export const useMindMapStore = create<MindMapState>()((set, get) => ({
     set({
       maps,
       trashMaps,
+    });
+    await flushActiveMap();
+    set({
       ...readRecordState(restoredMap),
       saveState: "saved",
       dirtyRevision: 0,
       savedRevision: 0,
       history: restoredMap.history ?? [],
     });
-  },
+  }),
 
-  markSaved: (revision) =>
-    set((state) =>
-      state.dirtyRevision === revision
-        ? { saveState: "saved", savedRevision: revision }
-        : {},
-    ),
-  markSaving: (revision) =>
-    set((state) =>
-      state.dirtyRevision === revision ? { saveState: "saving" } : {},
-    ),
-  markSaveError: () => set({ saveState: "error" }),
+  saveActiveMap: (mapId) => runMapOperation(async () => {
+    if (mapId === get().activeMapId) await flushActiveMap();
+  }),
 
   setTitle: (title) =>
     set((state) => ({
