@@ -75,6 +75,7 @@ export function MindMapCanvas() {
   const onNodesChange = useMindMapStore((state) => state.onNodesChange);
   const onEdgesChange = useMindMapStore((state) => state.onEdgesChange);
   const onConnect = useMindMapStore((state) => state.onConnect);
+  const createMap = useMindMapStore((state) => state.createMap);
   const saveViewport = useMindMapStore((state) => state.setViewport);
   const setSelection = useMindMapStore((state) => state.setSelection);
   const setCanvasInsertionPoint = useMindMapStore(
@@ -106,8 +107,15 @@ export function MindMapCanvas() {
   }, [nodes]);
 
   useEffect(() => {
-    function onZoomShortcut(event: KeyboardEvent) {
+    function onCanvasShortcut(event: KeyboardEvent) {
       if (!event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+
+      if (!event.shiftKey && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) void createMap();
+        return;
+      }
 
       const zoom = event.key === "+" || event.key === "="
         ? zoomIn
@@ -121,9 +129,9 @@ export function MindMapCanvas() {
       void zoom();
     }
 
-    window.addEventListener("keydown", onZoomShortcut, true);
-    return () => window.removeEventListener("keydown", onZoomShortcut, true);
-  }, [zoomIn, zoomOut]);
+    window.addEventListener("keydown", onCanvasShortcut, true);
+    return () => window.removeEventListener("keydown", onCanvasShortcut, true);
+  }, [createMap, zoomIn, zoomOut]);
 
   const selectionHandler = useMemo(
     () =>
@@ -138,18 +146,31 @@ export function MindMapCanvas() {
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
-      const hasContent = hasMapContent(nodesRef.current);
+      const currentNodes = nodesRef.current;
+      const root = currentNodes[0];
+      const canvas = canvasRef.current;
+      if (canvas && root && !hasMapContent(currentNodes)) {
+        const zoom = 0.9;
+        const width = root.measured?.width ?? root.width ?? root.data.width ?? DEFAULT_NODE_WIDTH;
+        const height = root.measured?.height ?? root.height ?? root.data.height ?? DEFAULT_NODE_HEIGHT;
+        void setFlowViewport({
+          x: canvas.clientWidth * 0.25 - (root.position.x + width / 2) * zoom,
+          y: canvas.clientHeight / 2 - (root.position.y + height / 2) * zoom,
+          zoom,
+        });
+        return;
+      }
 
       void fitViewRef.current({
         duration: 260,
-        maxZoom: hasContent ? 1.18 : 0.9,
+        maxZoom: 1.18,
         minZoom: 0.2,
-        padding: hasContent ? 0.03 : 0.22,
+        padding: 0.03,
       });
     }, 80);
 
     return () => window.clearTimeout(timeoutId);
-  }, [activeMapId]);
+  }, [activeMapId, setFlowViewport]);
 
   useEffect(() => {
     if (!revealNodeId) return;
