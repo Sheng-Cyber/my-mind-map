@@ -20,6 +20,7 @@ function isEditableTarget(target: EventTarget | null) {
 export default function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [importStatus, setImportStatus] = useState("");
+  const selectMap = useMindMapStore((state) => state.selectMap);
   const refreshMapLists = useMindMapStore((state) => state.refreshMapLists);
   const loadMaps = useMindMapStore((state) => state.loadMaps);
   const isLoading = useMindMapStore((state) => state.isLoading);
@@ -58,17 +59,34 @@ export default function App() {
 
     setImportStatus("Importing…");
     let imported = 0;
+    let openMapId: string | undefined;
     const failures: string[] = [];
     for (const file of files) {
       try {
-        imported += await importMaps(file);
+        const result = await importMaps(file);
+        imported += result.count;
+        openMapId ??= result.openMapId;
       } catch (error) {
         const reason = error instanceof Error ? error.message : "Import failed.";
         failures.push(`${file.name} — ${reason}`);
       }
     }
 
-    if (imported > 0) await refreshMapLists();
+    if (imported > 0) {
+      try {
+        await refreshMapLists();
+        if (openMapId) {
+          await selectMap(openMapId);
+          if (useMindMapStore.getState().activeMapId !== openMapId) {
+            failures.push("Could not open the imported map. Your current map is still open.");
+          } else if (isSidebarOpen) {
+            closeSidebar();
+          }
+        }
+      } catch {
+        failures.push("Could not refresh the map list. Reopen the workspace to see the imported maps.");
+      }
+    }
     const summary = imported === 1 ? "1 map imported." : `${imported} maps imported.`;
     setImportStatus([summary, ...failures].join(" "));
   }
