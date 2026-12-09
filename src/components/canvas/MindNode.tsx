@@ -149,7 +149,7 @@ export function MindNode({ data, id, selected }: NodeProps<MindNodeType>) {
       <Handle position={Position.Left} type="target" />
       <textarea
         aria-label="Node text"
-        className="nodrag block min-h-6 w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-center text-sm font-semibold leading-6 text-slate-900 outline-none placeholder:text-slate-400"
+        className="nodrag nowheel block min-h-6 w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-center text-sm font-semibold leading-6 text-slate-900 outline-none placeholder:text-slate-400"
         onBlur={flushReflow}
         onChange={(event) => {
           updateNode(id, { text: event.target.value });
@@ -208,7 +208,7 @@ export function MindNode({ data, id, selected }: NodeProps<MindNodeType>) {
       {isSelected ? (
         <button
           aria-label="Resize node"
-          className="nodrag absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize rounded-br-md rounded-tl-md border-l border-t border-slate-200 bg-white/80"
+          className="nodrag nowheel absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize rounded-br-md rounded-tl-md border-l border-t border-slate-200 bg-white/80"
           onDoubleClick={(event) => {
             event.stopPropagation();
             updateNode(id, { height: undefined, width: undefined });
