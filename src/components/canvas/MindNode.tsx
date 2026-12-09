@@ -117,6 +117,7 @@ export function MindNode({ data, id, selected }: NodeProps<MindNodeType>) {
       <Handle position={Position.Left} type="target" />
       <textarea
         aria-label="Node text"
+        spellCheck={false}
         className="nodrag nowheel block min-h-6 w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-center text-sm font-semibold leading-6 text-slate-900 outline-none placeholder:text-slate-400"
         onChange={(event) => updateNode(id, { text: event.target.value })}
         onKeyDown={(event) => {
