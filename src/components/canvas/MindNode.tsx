@@ -58,7 +58,8 @@ export function MindNode({ data, id, selected }: NodeProps<MindNodeType>) {
 
     const animationFrameId = window.requestAnimationFrame(() => {
       if (useMindMapStore.getState().focusNodeId !== id) return;
-      if (focusTextarea()) clearFocusNode(id);
+      focusTextarea();
+      clearFocusNode(id);
     });
 
     return () => window.cancelAnimationFrame(animationFrameId);
