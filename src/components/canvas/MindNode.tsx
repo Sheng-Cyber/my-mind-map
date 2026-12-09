@@ -22,13 +22,10 @@ export function MindNode({ data, id, selected }: NodeProps<MindNodeType>) {
     (state) => state.selectNodeByDirection,
   );
   const updateNode = useMindMapStore((state) => state.updateNode);
-  const reflowLayout = useMindMapStore((state) => state.reflowLayout);
   const selectedNodeId = useMindMapStore((state) => state.selectedNodeId);
   const branchRootId = useMindMapStore((state) => state.branchRootId);
   const focusNodeId = useMindMapStore((state) => state.focusNodeId);
   const clearFocusNode = useMindMapStore((state) => state.clearFocusNode);
-  const reflowTimeoutRef = useRef<number | null>(null);
-  const skipNextBlurReflowRef = useRef(false);
   const width = data.width ?? getAutoNodeWidth(data.text);
   const height = data.height;
 
@@ -38,7 +35,7 @@ export function MindNode({ data, id, selected }: NodeProps<MindNodeType>) {
 
     textarea.style.height = "0px";
     textarea.style.height = `${textarea.scrollHeight}px`;
-  }, [data.text]);
+  }, [data.text, width]);
 
   useLayoutEffect(() => {
     if (focusNodeId !== id) return;
@@ -77,35 +74,6 @@ export function MindNode({ data, id, selected }: NodeProps<MindNodeType>) {
 
   const isSelected = selected || selectedNodeId === id;
   const isBranchRoot = branchRootId === id && selectedNodeId !== id;
-  const clearScheduledReflow = useCallback(() => {
-    if (reflowTimeoutRef.current != null) {
-      window.clearTimeout(reflowTimeoutRef.current);
-      reflowTimeoutRef.current = null;
-    }
-  }, []);
-
-  const scheduleReflow = useCallback(() => {
-    clearScheduledReflow();
-    reflowTimeoutRef.current = window.setTimeout(() => {
-      reflowLayout();
-      reflowTimeoutRef.current = null;
-    }, 650);
-  }, [clearScheduledReflow, reflowLayout]);
-
-  const flushReflow = useCallback(() => {
-    if (skipNextBlurReflowRef.current) {
-      skipNextBlurReflowRef.current = false;
-      return;
-    }
-
-    clearScheduledReflow();
-    reflowLayout();
-  }, [clearScheduledReflow, reflowLayout]);
-
-  useLayoutEffect(() => {
-    return clearScheduledReflow;
-  }, [clearScheduledReflow]);
-
   const resizeNode = useCallback(
     (event: ReactPointerEvent<HTMLButtonElement>) => {
       event.preventDefault();
@@ -150,23 +118,15 @@ export function MindNode({ data, id, selected }: NodeProps<MindNodeType>) {
       <textarea
         aria-label="Node text"
         className="nodrag nowheel block min-h-6 w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-center text-sm font-semibold leading-6 text-slate-900 outline-none placeholder:text-slate-400"
-        onBlur={flushReflow}
-        onChange={(event) => {
-          updateNode(id, { text: event.target.value });
-          scheduleReflow();
-        }}
+        onChange={(event) => updateNode(id, { text: event.target.value })}
         onKeyDown={(event) => {
           event.stopPropagation();
           if (event.key === "Enter") {
             event.preventDefault();
-            clearScheduledReflow();
-            skipNextBlurReflowRef.current = true;
             addSiblingNode();
           }
           if (event.key === "Tab") {
             event.preventDefault();
-            clearScheduledReflow();
-            skipNextBlurReflowRef.current = true;
             addChildNode();
           }
           if (
@@ -174,8 +134,6 @@ export function MindNode({ data, id, selected }: NodeProps<MindNodeType>) {
             data.text.trim() === ""
           ) {
             event.preventDefault();
-            clearScheduledReflow();
-            skipNextBlurReflowRef.current = true;
             deleteNode(id);
           }
           if (
