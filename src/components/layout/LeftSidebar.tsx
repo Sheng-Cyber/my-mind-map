@@ -52,8 +52,15 @@ export function LeftSidebar({ isOpen, onClose }: LeftSidebarProps) {
 
   function upload(file: File) {
     void runTransfer(async () => {
-      const count = await importMaps(file);
+      const { count, openMapId } = await importMaps(file);
       await refreshMapLists();
+      if (openMapId) {
+        await selectMap(openMapId);
+        if (useMindMapStore.getState().activeMapId !== openMapId) {
+          return "Backup imported. Could not open it, so your current map is still open.";
+        }
+        onClose();
+      }
       return count === 1 ? "1 map imported." : `${count} maps imported.`;
     });
   }
