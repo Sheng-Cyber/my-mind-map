@@ -1,3 +1,5 @@
+import { useRef, useState } from "react";
+import { exportMaps, importMaps } from "../../lib/mindMapBackup";
 import { Button } from "../ui/Button";
 import { useMindMapStore } from "../../store/mindMapStore";
 
@@ -23,6 +25,38 @@ export function LeftSidebar({ isOpen, onClose }: LeftSidebarProps) {
   const selectMap = useMindMapStore((state) => state.selectMap);
   const removeActiveMap = useMindMapStore((state) => state.removeActiveMap);
   const restoreMap = useMindMapStore((state) => state.restoreMap);
+
+  const refreshMapLists = useMindMapStore((state) => state.refreshMapLists);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [isTransferring, setIsTransferring] = useState(false);
+  const [message, setMessage] = useState("");
+
+  async function runTransfer(action: () => Promise<string>) {
+    setIsTransferring(true);
+    setMessage("");
+    try {
+      setMessage(await action());
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Transfer failed.");
+    } finally {
+      setIsTransferring(false);
+    }
+  }
+
+  function download(mapId?: string) {
+    void runTransfer(async () => {
+      await exportMaps(useMindMapStore.getState().toRecord(), mapId);
+      return mapId ? "Map exported." : "Backup exported.";
+    });
+  }
+
+  function upload(file: File) {
+    void runTransfer(async () => {
+      const count = await importMaps(file);
+      await refreshMapLists();
+      return count === 1 ? "1 map imported." : `${count} maps imported.`;
+    });
+  }
 
   return (
     <>
@@ -66,6 +100,39 @@ export function LeftSidebar({ isOpen, onClose }: LeftSidebarProps) {
           </div>
         </div>
 
+        <div className="border-b border-slate-200 px-3 py-2">
+          <div className="flex gap-2">
+            <Button
+              className="flex-1"
+              disabled={isTransferring}
+              onClick={() => fileInput.current?.click()}
+              variant="secondary"
+            >
+              Import
+            </Button>
+            <Button
+              className="flex-1"
+              disabled={isTransferring || maps.length + trashMaps.length === 0}
+              onClick={() => download()}
+              variant="secondary"
+            >
+              Export all
+            </Button>
+          </div>
+          <input
+            accept=".json,application/json"
+            hidden
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) upload(file);
+            }}
+            ref={fileInput}
+            type="file"
+          />
+          {message && <p className="mt-2 text-xs text-slate-600" role="status">{message}</p>}
+        </div>
+
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
           <div className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
             Maps
@@ -73,26 +140,39 @@ export function LeftSidebar({ isOpen, onClose }: LeftSidebarProps) {
           {maps.map((map) => {
             const isActive = map.id === activeMapId;
             return (
-              <button
-                className={`mb-2 w-full rounded-md border p-3 text-left transition ${
+              <div
+                className={`mb-2 flex items-center gap-1 rounded-md border pr-2 transition ${
                   isActive
                     ? "border-blue-500 bg-blue-50"
                     : "border-transparent hover:border-slate-200 hover:bg-slate-50"
                 }`}
                 key={map.id}
-                onClick={() => {
-                  void selectMap(map.id);
-                  onClose();
-                }}
-                type="button"
               >
-                <span className="block truncate text-sm font-medium text-slate-900">
-                  {map.title || "Untitled map"}
-                </span>
-                <span className="mt-1 block text-xs text-slate-500">
-                  Updated {formatDate(map.updatedAt)}
-                </span>
-              </button>
+                <button
+                  className="min-w-0 flex-1 p-3 text-left"
+                  onClick={() => {
+                    void selectMap(map.id);
+                    onClose();
+                  }}
+                  type="button"
+                >
+                  <span className="block truncate text-sm font-medium text-slate-900">
+                    {map.title || "Untitled map"}
+                  </span>
+                  <span className="mt-1 block text-xs text-slate-500">
+                    Updated {formatDate(map.updatedAt)}
+                  </span>
+                </button>
+                <Button
+                  aria-label={`Export ${map.title || "Untitled map"}`}
+                  className="h-8 shrink-0 px-2 text-xs"
+                  disabled={isTransferring}
+                  onClick={() => download(map.id)}
+                  variant="ghost"
+                >
+                  Export
+                </Button>
+              </div>
             );
           })}
 
