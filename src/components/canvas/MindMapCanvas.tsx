@@ -69,6 +69,7 @@ function getRevealOffset(
 
 export function MindMapCanvas() {
   const canvasRef = useRef<HTMLElement | null>(null);
+  const dragFocusTimeout = useRef<number | undefined>(undefined);
   const nodes = useMindMapStore((state) => state.nodes);
   const edges = useMindMapStore((state) => state.edges);
   const onNodesChange = useMindMapStore((state) => state.onNodesChange);
@@ -91,6 +92,8 @@ export function MindMapCanvas() {
   } = useReactFlow();
   const fitViewRef = useRef(fitView);
   const nodesRef = useRef(nodes);
+
+  useEffect(() => () => window.clearTimeout(dragFocusTimeout.current), [activeMapId]);
 
   useEffect(() => {
     fitViewRef.current = fitView;
@@ -170,7 +173,15 @@ export function MindMapCanvas() {
         edges={edges}
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
-        onNodeDragStop={(_, node) => focusMovedNode(node.id)}
+        onNodeDragStop={(_, node) => {
+          window.clearTimeout(dragFocusTimeout.current);
+          // React Flow can focus the node wrapper as it completes the drag.
+          dragFocusTimeout.current = window.setTimeout(() => {
+            if (useMindMapStore.getState().activeMapId === activeMapId) {
+              focusMovedNode(node.id);
+            }
+          }, 120);
+        }}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         onMoveEnd={(_, nextViewport) => saveViewport(nextViewport)}
