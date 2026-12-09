@@ -8,7 +8,7 @@ import {
   type OnSelectionChangeParams,
   type Viewport,
 } from "@xyflow/react";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMindMapStore } from "../../store/mindMapStore";
 import { MindNode } from "./MindNode";
 import type { MindNode as MindNodeType } from "../../types/mindMap";
@@ -74,6 +74,19 @@ function getRevealOffset(
 
 export function MindMapCanvas() {
   const canvasRef = useRef<HTMLElement | null>(null);
+  const [gestureEvents, setGestureEvents] = useState({ outward: 0, inward: 0, last: 0 });
+  useEffect(() => {
+    function recordGesture(event: WheelEvent) {
+      if (!event.ctrlKey || event.deltaY === 0) return;
+      setGestureEvents((events) => ({
+        outward: events.outward + (event.deltaY < 0 ? 1 : 0),
+        inward: events.inward + (event.deltaY > 0 ? 1 : 0),
+        last: event.deltaY,
+      }));
+    }
+    window.addEventListener("wheel", recordGesture, { capture: true, passive: true });
+    return () => window.removeEventListener("wheel", recordGesture, true);
+  }, []);
   const dragFocusTimeout = useRef<number | undefined>(undefined);
   const pinchInProgress = useRef(false);
   const nodes = useMindMapStore((state) => state.nodes);
@@ -277,6 +290,9 @@ export function MindMapCanvas() {
         />
         <Controls className="!border !border-slate-200 !shadow-panel" />
       </ReactFlow>
+      <output className="pointer-events-none absolute bottom-4 right-4 z-20 rounded-md bg-slate-900 px-3 py-2 text-sm text-white">
+        Outward {gestureEvents.outward} · Inward {gestureEvents.inward} · Last {gestureEvents.last.toFixed(3)}
+      </output>
     </section>
   );
 }
