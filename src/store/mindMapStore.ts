@@ -474,15 +474,31 @@ export const useMindMapStore = create<MindMapState>()((set, get) => ({
                   : node,
               );
 
+        const resizedNode = changes.some((change) => {
+          if (change.type !== "dimensions" || !change.dimensions) return false;
+          const previousHeight = previousNodeById.get(change.id)?.measured?.height;
+          return previousHeight !== undefined && previousHeight !== change.dimensions.height;
+        });
+        // Wrapping can change height after the text update has rendered.
+        const arrangedNodes = resizedNode
+          ? layoutMindMap(nodes, state.edges, { packRoots: false })
+          : nodes;
+        const didReflow = resizedNode && arrangedNodes.some((node, index) =>
+          node.position.x !== nodes[index].position.x ||
+          node.position.y !== nodes[index].position.y,
+        );
+
         return {
-          nodes,
+          nodes: didReflow ? arrangedNodes : nodes,
           ...(hasDirtyNodeChanges(changes)
             ? {
                 history: pushHistory(state),
                 dirtyRevision: state.dirtyRevision + 1,
                 saveState: "idle" as SaveState,
               }
-            : { saveState: state.saveState }),
+            : didReflow
+              ? { dirtyRevision: state.dirtyRevision + 1, saveState: "idle" as SaveState }
+              : { saveState: state.saveState }),
         };
       }
 
