@@ -22,7 +22,7 @@ function getNodeWidth(node: MindNode) {
 }
 
 function getNodeHeight(node: MindNode) {
-  return node.data.height ?? node.height ?? DEFAULT_NODE_HEIGHT;
+  return node.measured?.height ?? node.data.height ?? node.height ?? DEFAULT_NODE_HEIGHT;
 }
 
 export function layoutMindMap(
