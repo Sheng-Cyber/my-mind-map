@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type DragEvent } from "react";
 import { MindMapCanvas } from "./components/canvas/MindMapCanvas";
 import { LeftSidebar } from "./components/layout/LeftSidebar";
 import { TopToolbar } from "./components/layout/TopToolbar";
 import { useAutoSave } from "./hooks/useAutoSave";
+import { importMaps } from "./lib/mindMapBackup";
 import { useMindMapStore } from "./store/mindMapStore";
 
 function isEditableTarget(target: EventTarget | null) {
@@ -18,6 +19,8 @@ function isEditableTarget(target: EventTarget | null) {
 
 export default function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [importStatus, setImportStatus] = useState("");
+  const refreshMapLists = useMindMapStore((state) => state.refreshMapLists);
   const loadMaps = useMindMapStore((state) => state.loadMaps);
   const isLoading = useMindMapStore((state) => state.isLoading);
   const focusInitialNode = useMindMapStore((state) => state.focusInitialNode);
@@ -41,6 +44,34 @@ export default function App() {
     const timeoutId = window.setTimeout(focusInitialNode, 120);
     return () => window.clearTimeout(timeoutId);
   }, [focusInitialNode, isLoading]);
+
+  function allowFileDrop(event: DragEvent<HTMLElement>) {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  }
+
+  async function importDroppedFiles(event: DragEvent<HTMLElement>) {
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length === 0) return;
+    event.preventDefault();
+
+    setImportStatus("Importing…");
+    let imported = 0;
+    const failures: string[] = [];
+    for (const file of files) {
+      try {
+        imported += await importMaps(file);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "Import failed.";
+        failures.push(`${file.name} — ${reason}`);
+      }
+    }
+
+    if (imported > 0) await refreshMapLists();
+    const summary = imported === 1 ? "1 map imported." : `${imported} maps imported.`;
+    setImportStatus([summary, ...failures].join(" "));
+  }
 
   function closeSidebar() {
     setIsSidebarOpen(false);
@@ -90,8 +121,25 @@ export default function App() {
   }
 
   return (
-    <main className="relative h-screen overflow-hidden bg-slate-50 text-slate-900">
+    <main
+      className="relative h-screen overflow-hidden bg-slate-50 text-slate-900"
+      onDragOverCapture={allowFileDrop}
+      onDropCapture={(event) => void importDroppedFiles(event)}
+    >
       <MindMapCanvas />
+      {importStatus && (
+        <div className="absolute bottom-4 left-1/2 z-20 flex max-w-[75%] -translate-x-1/2 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm shadow-panel">
+          <p role="status" className="max-h-32 overflow-auto break-words">{importStatus}</p>
+          <button
+            aria-label="Dismiss import message"
+            className="shrink-0 rounded px-2 text-slate-500 hover:bg-slate-100"
+            onClick={() => setImportStatus("")}
+            type="button"
+          >
+            ×
+          </button>
+        </div>
+      )}
       <TopToolbar onToggleSidebar={() => setIsSidebarOpen(true)} />
       <LeftSidebar
         isOpen={isSidebarOpen}
