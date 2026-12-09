@@ -108,14 +108,16 @@ export function MindMapCanvas() {
 
   useEffect(() => {
     function onCanvasShortcut(event: KeyboardEvent) {
-      if (!event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+      if (!event.metaKey || event.ctrlKey || event.isComposing) return;
 
-      if (!event.shiftKey && event.key.toLowerCase() === "n") {
+      if (event.altKey && !event.shiftKey && event.code === "KeyN") {
         event.preventDefault();
         event.stopPropagation();
         if (!event.repeat) void createMap();
         return;
       }
+
+      if (event.altKey) return;
 
       const zoom = event.key === "+" || event.key === "="
         ? zoomIn
