@@ -20,6 +20,7 @@ const nodeTypes: NodeTypes = {
 const MIN_CANVAS_ZOOM = 0.5;
 const MAX_CANVAS_ZOOM = 2;
 const PINCH_SENSITIVITY = 0.025;
+const MIN_PINCH_EXPANSION_START = Math.log(1.025);
 const PINCH_IDLE_MS = 160;
 const DEFAULT_NODE_WIDTH = 112;
 const DEFAULT_NODE_HEIGHT = 42;
@@ -131,9 +132,14 @@ export function MindMapCanvas() {
       const bounds = canvas.getBoundingClientRect();
       const current = nextViewport ?? getViewport();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bounds.height : 1;
+      const change = -event.deltaY * unit * PINCH_SENSITIVITY;
+      // Make the first reported outward motion visible without accelerating inward motion.
+      const exponent = !nextViewport && change > 0
+        ? Math.max(change, MIN_PINCH_EXPANSION_START)
+        : change;
       const zoom = Math.max(
         MIN_CANVAS_ZOOM,
-        Math.min(MAX_CANVAS_ZOOM, current.zoom * Math.exp(-event.deltaY * unit * PINCH_SENSITIVITY)),
+        Math.min(MAX_CANVAS_ZOOM, current.zoom * Math.exp(exponent)),
       );
       const ratio = zoom / current.zoom;
       const x = event.clientX - bounds.left;
