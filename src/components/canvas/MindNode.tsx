@@ -56,21 +56,12 @@ export function MindNode({ data, id, selected }: NodeProps<MindNodeType>) {
       return document.activeElement === textarea;
     }
 
-    const animationFrameId = window.requestAnimationFrame(focusTextarea);
-    const focusDelays = [40, 120, 240, 420, 700];
-    const timeoutIds = focusDelays.map((delay, index) =>
-      window.setTimeout(() => {
-        focusTextarea();
-        if (index === focusDelays.length - 1) {
-          clearFocusNode();
-        }
-      }, delay),
-    );
+    const animationFrameId = window.requestAnimationFrame(() => {
+      if (useMindMapStore.getState().focusNodeId !== id) return;
+      if (focusTextarea()) clearFocusNode(id);
+    });
 
-    return () => {
-      window.cancelAnimationFrame(animationFrameId);
-      timeoutIds.forEach((timeoutId) => window.clearTimeout(timeoutId));
-    };
+    return () => window.cancelAnimationFrame(animationFrameId);
   }, [clearFocusNode, focusNodeId, id]);
 
   const isSelected = selected || selectedNodeId === id;
