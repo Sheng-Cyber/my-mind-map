@@ -56,6 +56,7 @@ type MindMapState = {
   savedRevision: number;
   history: HistorySnapshot[];
   loadMaps: () => Promise<void>;
+  refreshMapLists: () => Promise<void>;
   createMap: () => Promise<void>;
   selectMap: (mapId: string) => Promise<void>;
   removeActiveMap: () => Promise<void>;
@@ -446,6 +447,14 @@ export const useMindMapStore = create<MindMapState>()((set, get) => ({
       savedRevision: 0,
       history: [],
     });
+  },
+
+  refreshMapLists: async () => {
+    const [maps, trashMaps] = await Promise.all([
+      listMapSummaries(),
+      listDeletedMapSummaries(),
+    ]);
+    set({ maps, trashMaps });
   },
 
   createMap: async () => {
