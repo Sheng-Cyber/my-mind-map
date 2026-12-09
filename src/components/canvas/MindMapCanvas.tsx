@@ -89,6 +89,8 @@ export function MindMapCanvas() {
     getViewport,
     screenToFlowPosition,
     setViewport: setFlowViewport,
+    zoomIn,
+    zoomOut,
   } = useReactFlow();
   const fitViewRef = useRef(fitView);
   const nodesRef = useRef(nodes);
@@ -102,6 +104,26 @@ export function MindMapCanvas() {
   useEffect(() => {
     nodesRef.current = nodes;
   }, [nodes]);
+
+  useEffect(() => {
+    function onZoomShortcut(event: KeyboardEvent) {
+      if (!event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+
+      const zoom = event.key === "+" || event.key === "="
+        ? zoomIn
+        : event.key === "-" || event.key === "_"
+          ? zoomOut
+          : undefined;
+      if (!zoom) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+      void zoom();
+    }
+
+    window.addEventListener("keydown", onZoomShortcut, true);
+    return () => window.removeEventListener("keydown", onZoomShortcut, true);
+  }, [zoomIn, zoomOut]);
 
   const selectionHandler = useMemo(
     () =>
