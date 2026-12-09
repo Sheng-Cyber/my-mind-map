@@ -59,7 +59,6 @@ export type MindMapState = MapFileActions & {
     nodeId: string,
     updates: Partial<MindNode["data"]>,
   ) => void;
-  reflowLayout: () => void;
   deleteSelection: () => void;
   deleteNode: (nodeId: string) => void;
   selectNodeByDirection: (direction: "up" | "down" | "left" | "right") => void;
@@ -474,29 +473,31 @@ export const useMindMapStore = create<MindMapState>()((set, get) => ({
                   : node,
               );
 
-        const resizedNode = changes.some((change) => {
-          if (change.type !== "dimensions" || !change.dimensions) return false;
+        // Keep each resized node's connection ports at the same vertical center.
+        const heightOffsets = new Map<string, number>();
+        for (const change of changes) {
+          if (change.type !== "dimensions" || !change.dimensions) continue;
           const previousHeight = previousNodeById.get(change.id)?.measured?.height;
-          return previousHeight !== undefined && previousHeight !== change.dimensions.height;
-        });
-        // Wrapping can change height after the text update has rendered.
-        const arrangedNodes = resizedNode
-          ? layoutMindMap(nodes, state.edges, { packRoots: false })
-          : nodes;
-        const didReflow = resizedNode && arrangedNodes.some((node, index) =>
-          node.position.x !== nodes[index].position.x ||
-          node.position.y !== nodes[index].position.y,
-        );
+          if (previousHeight !== undefined && previousHeight !== change.dimensions.height) {
+            heightOffsets.set(change.id, (previousHeight - change.dimensions.height) / 2);
+          }
+        }
 
         return {
-          nodes: didReflow ? arrangedNodes : nodes,
+          nodes: heightOffsets.size === 0 ? nodes : nodes.map((node) => {
+            const offset = heightOffsets.get(node.id);
+            return offset === undefined ? node : {
+              ...node,
+              position: { ...node.position, y: node.position.y + offset },
+            };
+          }),
           ...(hasDirtyNodeChanges(changes)
             ? {
                 history: pushHistory(state),
                 dirtyRevision: state.dirtyRevision + 1,
                 saveState: "idle" as SaveState,
               }
-            : didReflow
+            : heightOffsets.size > 0
               ? { dirtyRevision: state.dirtyRevision + 1, saveState: "idle" as SaveState }
               : { saveState: state.saveState }),
         };
@@ -607,26 +608,13 @@ export const useMindMapStore = create<MindMapState>()((set, get) => ({
           ? { ...node, data: { ...node.data, ...updates } }
           : node,
       );
-      const isTextOnlyUpdate =
-        Object.keys(updates).length === 1 &&
-        Object.prototype.hasOwnProperty.call(updates, "text");
-
       return {
-        nodes: isTextOnlyUpdate
-          ? nodes
-          : layoutMindMap(nodes, state.edges, { packRoots: false }),
+        nodes,
         history: pushHistory(state),
         dirtyRevision: state.dirtyRevision + 1,
         saveState: "idle",
       };
     }),
-
-  reflowLayout: () =>
-    set((state) => ({
-      nodes: layoutMindMap(state.nodes, state.edges, { packRoots: false }),
-      dirtyRevision: state.dirtyRevision + 1,
-      saveState: "idle",
-    })),
 
   deleteSelection: () =>
     set((state) => {
