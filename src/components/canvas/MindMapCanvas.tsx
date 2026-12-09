@@ -79,6 +79,7 @@ export function MindMapCanvas() {
   const setCanvasInsertionPoint = useMindMapStore(
     (state) => state.setCanvasInsertionPoint,
   );
+  const focusMovedNode = useMindMapStore((state) => state.focusMovedNode);
   const revealNodeId = useMindMapStore((state) => state.revealNodeId);
   const clearRevealNode = useMindMapStore((state) => state.clearRevealNode);
   const activeMapId = useMindMapStore((state) => state.activeMapId);
@@ -129,7 +130,7 @@ export function MindMapCanvas() {
     if (!revealNodeId) return;
 
     const timeoutId = window.setTimeout(() => {
-      const node = nodes.find((item) => item.id === revealNodeId);
+      const node = useMindMapStore.getState().nodes.find((item) => item.id === revealNodeId);
       const canvas = canvasRef.current;
       if (!node || !canvas) {
         clearRevealNode();
@@ -158,7 +159,6 @@ export function MindMapCanvas() {
   }, [
     clearRevealNode,
     getViewport,
-    nodes,
     revealNodeId,
     setFlowViewport,
   ]);
@@ -170,6 +170,7 @@ export function MindMapCanvas() {
         edges={edges}
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
+        onNodeDragStop={(_, node) => focusMovedNode(node.id)}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         onMoveEnd={(_, nextViewport) => saveViewport(nextViewport)}
