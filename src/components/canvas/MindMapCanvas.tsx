@@ -17,11 +17,6 @@ const nodeTypes: NodeTypes = {
   mindNode: MindNode,
 };
 
-const MIN_CANVAS_ZOOM = 0.5;
-const MAX_CANVAS_ZOOM = 2;
-const PINCH_SENSITIVITY = 0.025;
-const MIN_PINCH_EXPANSION_START = Math.log(1.025);
-const PINCH_IDLE_MS = 160;
 const DEFAULT_NODE_WIDTH = 112;
 const DEFAULT_NODE_HEIGHT = 42;
 const REVEAL_MARGIN = {
@@ -75,7 +70,6 @@ function getRevealOffset(
 export function MindMapCanvas() {
   const canvasRef = useRef<HTMLElement | null>(null);
   const dragFocusTimeout = useRef<number | undefined>(undefined);
-  const pinchInProgress = useRef(false);
   const nodes = useMindMapStore((state) => state.nodes);
   const edges = useMindMapStore((state) => state.edges);
   const onNodesChange = useMindMapStore((state) => state.onNodesChange);
@@ -108,71 +102,6 @@ export function MindMapCanvas() {
   useEffect(() => {
     nodesRef.current = nodes;
   }, [nodes]);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    let nextViewport: Viewport | undefined;
-    let frameId: number | undefined;
-    let endTimer: number | undefined;
-
-    function applyViewport() {
-      frameId = undefined;
-      if (nextViewport) void setFlowViewport(nextViewport);
-    }
-
-    function onPinch(event: WheelEvent) {
-      // Chromium sends trackpad pinch as a Control-modified wheel event.
-      if (!event.ctrlKey || event.deltaY === 0 || !canvas) return;
-
-      event.preventDefault();
-      event.stopPropagation();
-
-      const bounds = canvas.getBoundingClientRect();
-      const current = nextViewport ?? getViewport();
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bounds.height : 1;
-      const change = -event.deltaY * unit * PINCH_SENSITIVITY;
-      // Make the first reported outward motion visible without accelerating inward motion.
-      const exponent = !nextViewport && change > 0
-        ? Math.max(change, MIN_PINCH_EXPANSION_START)
-        : change;
-      const zoom = Math.max(
-        MIN_CANVAS_ZOOM,
-        Math.min(MAX_CANVAS_ZOOM, current.zoom * Math.exp(exponent)),
-      );
-      const ratio = zoom / current.zoom;
-      const x = event.clientX - bounds.left;
-      const y = event.clientY - bounds.top;
-
-      pinchInProgress.current = true;
-      nextViewport = {
-        x: x - (x - current.x) * ratio,
-        y: y - (y - current.y) * ratio,
-        zoom,
-      };
-
-      if (frameId === undefined) frameId = window.requestAnimationFrame(applyViewport);
-      window.clearTimeout(endTimer);
-      endTimer = window.setTimeout(() => {
-        if (frameId !== undefined) {
-          window.cancelAnimationFrame(frameId);
-          applyViewport();
-        }
-        if (nextViewport) saveViewport(nextViewport);
-        nextViewport = undefined;
-        pinchInProgress.current = false;
-      }, PINCH_IDLE_MS);
-    }
-
-    canvas.addEventListener("wheel", onPinch, { capture: true, passive: false });
-    return () => {
-      canvas.removeEventListener("wheel", onPinch, true);
-      if (frameId !== undefined) window.cancelAnimationFrame(frameId);
-      window.clearTimeout(endTimer);
-      pinchInProgress.current = false;
-    };
-  }, [activeMapId, getViewport, saveViewport, setFlowViewport]);
 
   const selectionHandler = useMemo(
     () =>
@@ -255,9 +184,7 @@ export function MindMapCanvas() {
         }}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
-        onMoveEnd={(_, nextViewport) => {
-          if (!pinchInProgress.current) saveViewport(nextViewport);
-        }}
+        onMoveEnd={(_, nextViewport) => saveViewport(nextViewport)}
         onPaneClick={(event) =>
           setCanvasInsertionPoint(
             screenToFlowPosition({ x: event.clientX, y: event.clientY }),
