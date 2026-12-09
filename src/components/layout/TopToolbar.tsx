@@ -35,7 +35,12 @@ export function TopToolbar({ onToggleSidebar }: TopToolbarProps) {
       </div>
 
       <div className="pointer-events-auto flex shrink-0 items-center gap-2 rounded-md border border-slate-200 bg-white/95 p-2 shadow-panel backdrop-blur">
-        <Button onClick={() => void createMap()} variant="primary">
+        <Button
+          aria-keyshortcuts="Meta+Alt+N"
+          onClick={() => void createMap()}
+          title="New mind map (⌘⌥N)"
+          variant="primary"
+        >
           New
         </Button>
         <Button
