@@ -94,5 +94,8 @@ export async function importMaps(file: File) {
 
   const maps = backup.maps.map((map) => ({ ...map, id: createId("map") }));
   await db.transaction("rw", db.maps, () => db.maps.bulkAdd(maps));
-  return maps.length;
+  const newestActiveMap = maps
+    .filter((map) => !map.deletedAt)
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0];
+  return { count: maps.length, openMapId: newestActiveMap?.id };
 }
