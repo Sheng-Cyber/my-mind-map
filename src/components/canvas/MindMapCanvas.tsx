@@ -17,6 +17,8 @@ const nodeTypes: NodeTypes = {
   mindNode: MindNode,
 };
 
+const MIN_CANVAS_ZOOM = 0.2;
+const MAX_CANVAS_ZOOM = 4;
 const DEFAULT_NODE_WIDTH = 112;
 const DEFAULT_NODE_HEIGHT = 42;
 const REVEAL_MARGIN = {
@@ -121,7 +123,7 @@ export function MindMapCanvas() {
       void fitViewRef.current({
         duration: 260,
         maxZoom: hasContent ? 1.18 : 0.9,
-        minZoom: 0.2,
+        minZoom: MIN_CANVAS_ZOOM,
         padding: hasContent ? 0.03 : 0.22,
       });
     }, 80);
@@ -192,6 +194,8 @@ export function MindMapCanvas() {
         }
         onSelectionChange={selectionHandler}
         autoPanOnNodeFocus={false}
+        minZoom={MIN_CANVAS_ZOOM}
+        maxZoom={MAX_CANVAS_ZOOM}
         deleteKeyCode={["Backspace", "Delete"]}
         defaultEdgeOptions={{ type: "smoothstep", interactionWidth: 18 }}
         proOptions={{ hideAttribution: true }}
