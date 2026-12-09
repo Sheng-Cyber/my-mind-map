@@ -25,6 +25,7 @@ export function TopToolbar({ onToggleSidebar }: TopToolbarProps) {
         </Button>
         <input
           aria-label="Map title"
+          spellCheck={false}
           className="min-w-0 flex-1 rounded-md border border-transparent bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100"
           onChange={(event) => setTitle(event.target.value)}
           value={title}
